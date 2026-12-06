@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingEnd="20dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+    <RatingBar
+        android:id="@+id/reviewStars"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:numStars="5"
+        android:progressTint="@color/primary_dark"
+        android:stepSize="1"
+        android:contentDescription="Rating out of five stars" />
+
+    <EditText
+        android:id="@+id/reviewComment"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_rental_card"
+        android:gravity="top|start"
+        android:hint="Write a review"
+        android:minLines="3"
+        android:padding="12dp"
+        android:scrollbars="vertical"
+        android:textSize="15sp"
+        android:inputType="textCapSentences|textMultiLine"
+        android:maxLength="1000"
+        android:maxLines="4" />
+</LinearLayout>

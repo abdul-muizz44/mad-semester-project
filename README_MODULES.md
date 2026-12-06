@@ -21,13 +21,17 @@ Implemented in the existing Java/XML Android project:
 ## Module 4: Availability & Pricing
 - Detail screen includes start/end date pickers, booked date ranges and inclusive day count.
 - Rental total is calculated from daily price.
-- Existing date ranges are checked before writing a booking request; overlapping requests are rejected by the client.
-- Requests are saved to Firestore `bookings` with status `requested`.
+- Accepted bookings block dates. Owners accept requests through a transaction that checks and updates the listing's schedule.
+
+## Rental workflow modules
+
+- **Booking Requests:** Item Details submits a pending request and opens its booking details. Owners accept or reject from My Rentals → Rentals → Received requests. Owners mark accepted rentals complete on or after the return date. Older `requested` records appear as Pending.
+- **My Rentals / My Items:** Rentals groups upcoming, active, pending and past activity. Tap a booking for its participants, dates, status and price. My Items provides listing management.
+- **Chat & Notifications:** Each booking opens a full-screen private conversation. Participants can send text, compressed photos, or PDFs up to 600 KB. The Rentals notification feed shows new requests, decisions, and start and return reminders on the day before and the day of the event. Reminders appear in-app.
+- **Ratings & Reviews:** Each participant can submit one written 1–5 star review after completion. Renter reviews appear on the item and owner, while owner reviews appear on the renter.
 
 ## Notes
-- Requires replacing `app/google-services.json` with the real Firebase configuration for project BorrowBuddy / Android package `com.example.borrowbuddy`.
+- Requires a Firebase configuration for Android package `com.example.borrowbuddy` in `app/google-services.json`.
 - Requires Firebase Email/Password Authentication and Firestore.
 - Publish `firestore.rules` in Firebase Console.
-- This is a student/demo implementation. Client-side booking conflict checking is not transactionally enforced; two concurrent requests could overlap. Production should use a Cloud Function or transaction-based reservation lock and booking approval/payment flow.
 - Firestore photo storage is compressed and limited to one image/listing to stay under the Firestore document-size limit. For many/full-resolution photos, use a dedicated image host or a paid Firebase Storage plan if required.
-- Build could not be verified in this environment because Gradle needed to download Gradle 9.6 and network access was unavailable. Run Sync/Build in Android Studio after installing the real Firebase configuration.

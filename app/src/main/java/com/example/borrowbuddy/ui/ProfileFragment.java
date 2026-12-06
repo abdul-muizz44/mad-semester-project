@@ -17,6 +17,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import com.example.borrowbuddy.BookingActivity;
 import com.example.borrowbuddy.LoginActivity;
 import com.example.borrowbuddy.R;
 import com.example.borrowbuddy.SessionManager;
@@ -97,6 +98,14 @@ public class ProfileFragment extends Fragment {
                 session.updateProfile(newName, newPhone);
                 refreshProfile();
                 Toast.makeText(requireContext(), "Profile updated successfully", Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        view.findViewById(R.id.btnProfileReviews).setOnClickListener(v -> {
+            String uid = FirebaseAuth.getInstance().getUid();
+            if (uid != null) {
+                startActivity(new Intent(requireContext(), BookingActivity.class)
+                        .putExtra("reviewUserId", uid));
             }
         });
 

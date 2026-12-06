@@ -41,7 +41,10 @@ public class MyRentalsFragment extends Fragment {
 
     private TextView myItemsTab;
     private TextView rentalsTab;
-    private TextView placeholder;
+    private RentalDashboard dashboard;
+
+    private TextView pageTitle;
+    private TextView pageSubtitle;
 
     private boolean showingRentals = false;
 
@@ -131,6 +134,7 @@ public class MyRentalsFragment extends Fragment {
                 true
         );
 
+        pageTitle = title;
         heading.addView(
                 title,
                 new LinearLayout.LayoutParams(0, -2, 1)
@@ -184,6 +188,7 @@ public class MyRentalsFragment extends Fragment {
 
         subtitleParams.topMargin = dp(4);
 
+        pageSubtitle = subtitle;
         root.addView(subtitle, subtitleParams);
 
 
@@ -333,26 +338,10 @@ public class MyRentalsFragment extends Fragment {
         );
 
 
-        // RENTALS PLACEHOLDER
-        placeholder = new TextView(requireContext());
-
-        placeholder.setText("To Be Worked On");
-
-        placeholder.setTextSize(18);
-
-        placeholder.setTypeface(null, Typeface.BOLD);
-
-        placeholder.setTextColor(0xFF806C7A);
-
-        placeholder.setGravity(Gravity.CENTER);
-
-        placeholder.setVisibility(View.GONE);
-
-        content.addView(
-                placeholder,
-                new FrameLayout.LayoutParams(-1, -1)
-        );
-
+        // RENTALS DASHBOARD
+        dashboard = new RentalDashboard(requireContext());
+        dashboard.setVisibility(View.GONE);
+        content.addView(dashboard, new FrameLayout.LayoutParams(-1, -1));
 
         // TAB CLICK LISTENERS
         myItemsTab.setOnClickListener(v -> showMyItems());
@@ -370,6 +359,8 @@ public class MyRentalsFragment extends Fragment {
         if (showingRentals == false) return;
 
         showingRentals = false;
+        pageTitle.setText("My Listings");
+        pageSubtitle.setText("Manage the items you have shared with others");
 
         // Smooth white indicator movement
         float targetX = dp(4);
@@ -385,7 +376,8 @@ public class MyRentalsFragment extends Fragment {
         rentalsTab.setTextColor(0xFF806C7A);
         rentalsTab.setTypeface(null, Typeface.NORMAL);
 
-        placeholder.setVisibility(View.GONE);
+        dashboard.setVisibility(View.GONE);
+        dashboard.stop();
 
         recyclerView.setVisibility(View.VISIBLE);
 
@@ -399,6 +391,8 @@ public class MyRentalsFragment extends Fragment {
         if (showingRentals) return;
 
         showingRentals = true;
+        pageTitle.setText("My Rentals");
+        pageSubtitle.setText("Track bookings, requests and returns");
 
         // Slide white indicator to Rentals
         float targetX = tabContainer.getWidth() / 2f;
@@ -417,8 +411,8 @@ public class MyRentalsFragment extends Fragment {
         // Hide listings
         recyclerView.setVisibility(View.GONE);
 
-        // Show placeholder
-        placeholder.setVisibility(View.VISIBLE);
+        dashboard.setVisibility(View.VISIBLE);
+        dashboard.start();
     }
 
 
@@ -428,11 +422,27 @@ public class MyRentalsFragment extends Fragment {
 
         super.onResume();
 
-        if (!showingRentals) {
+        if (showingRentals) {
+            dashboard.start();
+        } else {
             load();
         }
     }
 
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        dashboard.stop();
+    }
+
+    @Override
+    public void onDestroyView() {
+        dashboard.stop();
+        showingRentals = false;
+        adapter = null;
+        super.onDestroyView();
+    }
 
     private void load() {
 
@@ -453,7 +463,7 @@ public class MyRentalsFragment extends Fragment {
 
         MarketplaceRepository.fetchOwned(uid, items -> {
 
-            if (!isAdded() || showingRentals) return;
+            if (!isAdded() || adapter == null || showingRentals) return;
 
             adapter.setItems(items);
 

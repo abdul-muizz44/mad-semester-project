@@ -30,6 +30,11 @@
             android:name=".MainActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustNothing" />
+        <activity android:name=".BookingActivity" android:exported="false" />
+        <activity
+            android:name=".BookingChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AddItemActivity" android:exported="false" />
         <activity android:name=".ItemDetailsActivity" android:exported="false" />
         <activity android:name=".NearbyItemsActivity" android:exported="false" />

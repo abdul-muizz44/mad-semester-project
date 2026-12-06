@@ -23,4 +23,12 @@
     <color name="tile_lavender">#F0E1F0</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="rental_pending_bg">#FFF2D5</color>
+    <color name="rental_pending_text">#754C00</color>
+    <color name="rental_accepted_bg">#E3F4E8</color>
+    <color name="rental_accepted_text">#215D38</color>
+    <color name="rental_rejected_bg">#FCE5E9</color>
+    <color name="rental_rejected_text">#932E48</color>
+    <color name="rental_completed_bg">#EEE7F6</color>
+    <color name="rental_completed_text">#5B3E75</color>
 </resources>

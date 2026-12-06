@@ -1,6 +1,7 @@
 
 package com.example.borrowbuddy;
 
+import android.content.Intent;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -12,22 +13,24 @@ import android.view.View;
 import android.widget.*;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.example.borrowbuddy.marketplace.MarketplaceRepository;
 import com.example.borrowbuddy.model.MarketplaceItem;
 import com.google.firebase.auth.FirebaseAuth;
-import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestoreException;
+import com.google.firebase.firestore.Source;
+import com.example.borrowbuddy.marketplace.BookingRepository;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.HashMap;
-import java.util.Set;
 
 public class ItemDetailsActivity extends AppCompatActivity {
 
@@ -57,13 +60,14 @@ public class ItemDetailsActivity extends AppCompatActivity {
  private TextView bookedInfo;
 
  private Button confirmButton;
+ private TextView requestError;
 
  private Calendar displayedMonth;
 
  private long startDate = 0;
  private long endDate = 0;
 
- private final Set<Long> bookedDates = new HashSet<>();
+ private Map<String, String> reservations = new HashMap<>();
 
  private final SimpleDateFormat dateFormat =
          new SimpleDateFormat("yyyy-MM-dd", Locale.US);
@@ -83,7 +87,7 @@ public class ItemDetailsActivity extends AppCompatActivity {
   super.onCreate(savedInstanceState);
 
   getWindow().setStatusBarColor(BACKGROUND);
-  getWindow().setNavigationBarColor(WHITE);
+  getWindow().setNavigationBarColor(BACKGROUND);
 
   getWindow().getDecorView().setSystemUiVisibility(
           View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
@@ -157,6 +161,12 @@ public class ItemDetailsActivity extends AppCompatActivity {
                   -1, 0, 1
           ));
 
+  ViewCompat.setOnApplyWindowInsetsListener(page, (view, insets) -> {
+   androidx.core.graphics.Insets bars = insets.getInsets(
+           WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+   view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+   return insets;
+  });
   setContentView(page);
 
   // HEADER
@@ -521,6 +531,29 @@ public class ItemDetailsActivity extends AppCompatActivity {
   summary.addView(totalLabel);
 
   mainLayout.addView(summary);
+  addSpace(mainLayout, 12);
+
+  TextView reviewSummary = text("Loading reviews…", 15, false, TEXT);
+  mainLayout.addView(reviewSummary);
+  Button reviews = pinkButton("View Ratings & Reviews");
+  reviews.setOnClickListener(v -> startActivity(new Intent(this, BookingActivity.class)
+          .putExtra("reviewItemId", item.id)));
+  mainLayout.addView(reviews);
+  MarketplaceRepository.db().collection("reviews").whereEqualTo("itemId", item.id)
+          .get().addOnSuccessListener(snapshot -> {
+           if (snapshot.isEmpty()) {
+            reviewSummary.setText("No item reviews yet");
+            return;
+           }
+           long stars = 0;
+           for (com.google.firebase.firestore.DocumentSnapshot review : snapshot) {
+            stars += review.getLong("stars");
+           }
+           com.google.firebase.firestore.DocumentSnapshot sample = snapshot.getDocuments().get(0);
+           reviewSummary.setText(String.format(Locale.US, "%.1f / 5 · %d reviews\n%s · %s",
+                   (double) stars / snapshot.size(), snapshot.size(),
+                   sample.getString("authorName"), sample.getString("text")));
+          }).addOnFailureListener(error -> reviewSummary.setText("Reviews unavailable"));
 
   addSpace(mainLayout, 16);
 
@@ -537,89 +570,11 @@ public class ItemDetailsActivity extends AppCompatActivity {
 
   addSpace(mainLayout, 12);
 
-  // CONFIRM BOOKING
-
-  confirmButton = pinkButton(
-          "Confirm Booking   →"
-  );
-
-  mainLayout.addView(confirmButton,
-          new LinearLayout.LayoutParams(
-                  -1, dp(55)
-          ));
-
-  confirmButton.setOnClickListener(v ->
-          new androidx.appcompat.app.AlertDialog.Builder(this)
-                  .setTitle("Borrow Buddy")
-                  .setMessage("To be worked on")
-                  .setPositiveButton("OK", (dialog, which) -> dialog.dismiss())
-                  .show()
-  );
-
-  addSpace(mainLayout, 18);
-
-  // FOOTER
-
-  TextView footer = text(
-          "Borrow Buddy  •  Rent Smart. Live Better.",
-          12, false, MUTED
-  );
-
-  footer.setGravity(Gravity.CENTER);
-  mainLayout.addView(footer);
-
-  // BOTTOM NAVIGATION BAR
-
-  LinearLayout bottomNav = new LinearLayout(this);
-  bottomNav.setBackgroundColor(WHITE);
-  bottomNav.setElevation(dp(8));
-  bottomNav.setGravity(Gravity.CENTER);
-  bottomNav.setPadding(0, dp(8), 0, dp(8));
-
-  String[] navNames = {"Home", "Search", "My Listings", "Profile"};
-  int[] navIcons = {
-          R.drawable.ic_home,
-          R.drawable.ic_search,
-          R.drawable.ic_rentals,
-          R.drawable.ic_profile
-  };
-
-  for (int i = 0; i < navNames.length; i++) {
-
-   final int position = i;
-   LinearLayout navItem = new LinearLayout(this);
-   navItem.setOrientation(LinearLayout.VERTICAL);
-   navItem.setGravity(Gravity.CENTER);
-
-   ImageView navIcon = new ImageView(this);
-   navIcon.setImageResource(navIcons[i]);
-   navIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-   navIcon.setColorFilter(i == 0 ? PINK : MUTED);
-   navItem.addView(navIcon, new LinearLayout.LayoutParams(dp(23), dp(23)));
-
-   TextView navLabel = text(
-           navNames[i], 10, i == 0, i == 0 ? PINK : MUTED
-   );
-   navItem.addView(navLabel);
-
-   bottomNav.addView(navItem,
-           new LinearLayout.LayoutParams(0, dp(48), 1));
-
-   navItem.setOnClickListener(v -> {
-    if (position == 0) {
-     finish();
-    } else {
-     Toast.makeText(this,
-             "Use the main navigation to open this section",
-             Toast.LENGTH_SHORT).show();
-    }
-   });
-  }
-
-  page.addView(bottomNav,
-          new LinearLayout.LayoutParams(
-                  -1, dp(65)
-          ));
+  View action = getLayoutInflater().inflate(R.layout.view_item_booking_action, mainLayout, false);
+  mainLayout.addView(action);
+  confirmButton = action.findViewById(R.id.sendBookingRequest);
+  requestError = action.findViewById(R.id.bookingRequestError);
+  confirmButton.setOnClickListener(view -> makeBooking());
 
   updateCalendar();
   updatePrice();
@@ -629,61 +584,10 @@ public class ItemDetailsActivity extends AppCompatActivity {
 
  private void loadBookedDates() {
 
-  MarketplaceRepository.db()
-          .collection("bookings")
-          .whereEqualTo("itemId", item.id)
-          .get()
+  BookingRepository.schedule(item.id).get()
           .addOnSuccessListener(snapshot -> {
-
-           bookedDates.clear();
-
-           for (DocumentSnapshot document : snapshot) {
-
-            String status = document.getString("status");
-
-            if ("cancelled".equalsIgnoreCase(status) ||
-                    "rejected".equalsIgnoreCase(status)) {
-             continue;
-            }
-
-            String start = document.getString("startDate");
-            String end = document.getString("endDate");
-
-            try {
-
-             Calendar first = Calendar.getInstance();
-             first.setTime(dateFormat.parse(start));
-
-             Calendar last = Calendar.getInstance();
-             last.setTime(dateFormat.parse(end));
-
-             first.set(Calendar.HOUR_OF_DAY, 0);
-             first.set(Calendar.MINUTE, 0);
-             first.set(Calendar.SECOND, 0);
-             first.set(Calendar.MILLISECOND, 0);
-
-             last.set(Calendar.HOUR_OF_DAY, 0);
-             last.set(Calendar.MINUTE, 0);
-             last.set(Calendar.SECOND, 0);
-             last.set(Calendar.MILLISECOND, 0);
-
-             while (!first.after(last)) {
-
-              bookedDates.add(dayKey(
-                      first.getTimeInMillis()
-              ));
-
-              first.add(Calendar.DAY_OF_MONTH, 1);
-             }
-
-            } catch (Exception ignored) {
-            }
-           }
-
-           bookedInfo.setText(
-                   bookedDates.size() +
-                           " booked dates are unavailable"
-           );
+           reservations = BookingRepository.ranges(snapshot);
+           bookedInfo.setText("Accepted bookings block their rental dates");
 
            updateCalendar();
 
@@ -742,7 +646,7 @@ public class ItemDetailsActivity extends AppCompatActivity {
 
    long timestamp = dayKey(date.getTimeInMillis());
 
-   boolean isBooked = bookedDates.contains(timestamp);
+   boolean isBooked = hasBookedDate(timestamp, timestamp);
 
    boolean isStart = startDate > 0 &&
            timestamp == dayKey(startDate);
@@ -908,25 +812,9 @@ public class ItemDetailsActivity extends AppCompatActivity {
  // CHECK IF A RANGE CONTAINS BOOKED DATES
 
  private boolean hasBookedDate(long start, long end) {
-
-  Calendar date = Calendar.getInstance();
-  date.setTimeInMillis(start);
-
-  while (date.getTimeInMillis() <= end) {
-
-   if (bookedDates.contains(
-           dayKey(date.getTimeInMillis())
-   )) {
-    return true;
-   }
-
-   date.add(Calendar.DAY_OF_MONTH, 1);
-  }
-
-  return false;
+  return BookingRepository.overlaps(reservations, dateFormat.format(new Date(start)),
+          dateFormat.format(new Date(end)));
  }
-
- // UPDATE PRICE AUTOMATICALLY
 
  private void updatePrice() {
 
@@ -948,12 +836,9 @@ public class ItemDetailsActivity extends AppCompatActivity {
 
   if (startDate > 0 && endDate >= startDate) {
 
-   long days =
-           (endDate - startDate) /
-                   (24L * 60 * 60 * 1000) + 1;
-
-   long amount =
-           days * (long) item.pricePerDay;
+   long days = rentalDays(dateFormat.format(new Date(startDate)),
+           dateFormat.format(new Date(endDate)));
+   String amount = String.format(Locale.US, "%.2f", days * item.pricePerDay);
 
    durationLabel.setText(
            days + (days == 1 ? " Day" : " Days")
@@ -975,150 +860,85 @@ public class ItemDetailsActivity extends AppCompatActivity {
 
  // CONFIRM BOOKING
 
+ private long rentalDays(String start, String end) {
+  SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+  utc.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+  try {
+   return (utc.parse(end).getTime() - utc.parse(start).getTime()) / 86400000L + 1;
+  } catch (java.text.ParseException error) {
+   throw new IllegalArgumentException(error);
+  }
+ }
+
  private void makeBooking() {
-
+  requestError.setVisibility(View.GONE);
   if (startDate == 0 || endDate == 0) {
-
-   Toast.makeText(
-           this,
-           "Please select start and end dates",
-           Toast.LENGTH_SHORT
-   ).show();
-
+   showRequestError("Please select start and end dates.");
    return;
   }
-
-  if (endDate < startDate) {
+  if (endDate < startDate || startDate < dayKey(System.currentTimeMillis())) {
+   showRequestError("Please select valid rental dates.");
    return;
   }
-
   if (!item.available) {
-
-   Toast.makeText(
-           this,
-           "This item is currently unavailable",
-           Toast.LENGTH_SHORT
-   ).show();
-
+   showRequestError("This item is currently unavailable.");
    return;
   }
 
   String uid = FirebaseAuth.getInstance().getUid();
-
   if (uid == null) {
-
-   Toast.makeText(
-           this,
-           "Please sign in first",
-           Toast.LENGTH_SHORT
-   ).show();
-
+   showRequestError("Please sign in first.");
    return;
   }
-
   if (uid.equals(item.ownerId)) {
-
-   Toast.makeText(
-           this,
-           "You cannot rent your own item",
-           Toast.LENGTH_SHORT
-   ).show();
-
-   return;
-  }
-
-  if (hasBookedDate(startDate, endDate)) {
-
-   Toast.makeText(
-           this,
-           "Selected dates are not available",
-           Toast.LENGTH_LONG
-   ).show();
-
+   showRequestError("Switch to a renter account to request this item.");
    return;
   }
 
   confirmButton.setEnabled(false);
-  confirmButton.setText("Checking availability...");
+  confirmButton.setText("Checking availability…");
+  String start = dateFormat.format(new Date(startDate));
+  String end = dateFormat.format(new Date(endDate));
 
-  // Recheck Firebase before creating a booking.
-
-  MarketplaceRepository.db()
-          .collection("bookings")
-          .whereEqualTo("itemId", item.id)
-          .get()
+  BookingRepository.schedule(item.id).get(Source.SERVER)
           .addOnSuccessListener(snapshot -> {
-
-           for (DocumentSnapshot document : snapshot) {
-
-            String status = document.getString("status");
-
-            if ("cancelled".equalsIgnoreCase(status) ||
-                    "rejected".equalsIgnoreCase(status)) {
-             continue;
-            }
-
-            try {
-
-             long bookedStart = dayKey(
-                     dateFormat.parse(
-                             document.getString("startDate")
-                     ).getTime()
-             );
-
-             long bookedEnd = dayKey(
-                     dateFormat.parse(
-                             document.getString("endDate")
-                     ).getTime()
-             );
-
-             if (startDate <= bookedEnd &&
-                     endDate >= bookedStart) {
-
-              confirmButton.setEnabled(true);
-              confirmButton.setText("Confirm Booking →");
-
-              Toast.makeText(
-                      this,
-                      "These dates have already been booked",
-                      Toast.LENGTH_LONG
-              ).show();
-
-              loadBookedDates();
-              return;
-             }
-
-            } catch (Exception ignored) {
-            }
+           reservations = BookingRepository.ranges(snapshot);
+           updateCalendar();
+           if (BookingRepository.overlaps(reservations, start, end)) {
+            showRequestError("These dates have already been booked. Select a different range.");
+            return;
            }
-
-           saveBooking(uid);
-
+           confirmButton.setText("Sending request…");
+           saveBooking(uid, start, end);
           })
-          .addOnFailureListener(error -> {
+          .addOnFailureListener(error -> showBookingFailure(
+                  "Could not check availability.", error));
+ }
 
-           confirmButton.setEnabled(true);
-           confirmButton.setText("Confirm Booking →");
+ private void showBookingFailure(String message, Exception error) {
+  if (error instanceof FirebaseFirestoreException
+          && ((FirebaseFirestoreException) error).getCode()
+          == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+   showRequestError(message + " Firebase denied access. Check that the latest Firestore rules are published.");
+  } else {
+   showRequestError(message + " Check your connection and try again.");
+  }
+ }
 
-           Toast.makeText(
-                   this,
-                   "Unable to check availability: " +
-                           error.getMessage(),
-                   Toast.LENGTH_LONG
-           ).show();
-          });
+ private void showRequestError(String message) {
+  confirmButton.setEnabled(true);
+  confirmButton.setText("Send Booking Request");
+  requestError.setText(message);
+  requestError.setVisibility(View.VISIBLE);
+  requestError.post(() -> requestError.requestRectangleOnScreen(
+          new android.graphics.Rect(0, 0, requestError.getWidth(), requestError.getHeight()), false));
  }
 
  // SAVE BOOKING IN FIREBASE
 
- private void saveBooking(String uid) {
-
-  long days =
-          (endDate - startDate) /
-                  (24L * 60 * 60 * 1000) + 1;
-
-  long amount =
-          days * (long) item.pricePerDay;
+ private void saveBooking(String uid, String start, String end) {
+  long days = rentalDays(start, end);
+  double amount = Math.round(days * item.pricePerDay * 100) / 100.0;
 
   Map<String, Object> booking =
           new HashMap<>();
@@ -1127,17 +947,14 @@ public class ItemDetailsActivity extends AppCompatActivity {
   booking.put("ownerId", item.ownerId);
   booking.put("renterId", uid);
 
-  booking.put("startDate",
-          dateFormat.format(new Date(startDate)));
-
-  booking.put("endDate",
-          dateFormat.format(new Date(endDate)));
-
+  booking.put("itemName", item.name);
+  booking.put("ownerName", item.ownerName);
+  booking.put("renterName", new SessionManager(this).getName());
+  booking.put("startDate", start);
+  booking.put("endDate", end);
   booking.put("days", days);
   booking.put("totalPrice", amount);
-
-  booking.put("status", "requested");
-
+  booking.put("status", "pending");
   booking.put("createdAt",
           System.currentTimeMillis());
 
@@ -1153,19 +970,11 @@ public class ItemDetailsActivity extends AppCompatActivity {
                    Toast.LENGTH_LONG
            ).show();
 
+           startActivity(new Intent(this, BookingActivity.class)
+                   .putExtra("bookingId", document.getId()));
            finish();
           })
-          .addOnFailureListener(error -> {
-
-           confirmButton.setEnabled(true);
-           confirmButton.setText("Confirm Booking →");
-
-           Toast.makeText(
-                   this,
-                   error.getMessage(),
-                   Toast.LENGTH_LONG
-           ).show();
-          });
+          .addOnFailureListener(error -> showBookingFailure("Could not send the booking request.", error));
  }
 
  // CALENDAR LEGEND

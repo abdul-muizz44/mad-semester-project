@@ -217,6 +217,15 @@
             app:cornerRadius="16dp" />
 
         <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnProfileReviews"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="14dp"
+            android:text="My Ratings &amp; Reviews"
+            android:textAllCaps="false" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogout"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="match_parent"

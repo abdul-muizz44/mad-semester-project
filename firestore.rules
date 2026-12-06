@@ -2,9 +2,29 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
+    function item(itemId) {
+      return get(/databases/$(database)/documents/items/$(itemId)).data;
+    }
+    function booking(bookingId) {
+      return get(/databases/$(database)/documents/bookings/$(bookingId)).data;
+    }
+    function bookingAfter(bookingId) {
+      return getAfter(/databases/$(database)/documents/bookings/$(bookingId)).data;
+    }
+    function participant(data) {
+      return signedIn() && (request.auth.uid == data.ownerId || request.auth.uid == data.renterId);
+    }
+    function pending(data) {
+      return data.status in ['pending', 'requested'];
+    }
+    function dateString(value) {
+      return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+
     match /users/{userId} {
       allow read, create, update, delete: if signedIn() && request.auth.uid == userId;
     }
+
     match /items/{itemId} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
@@ -12,19 +32,107 @@ service cloud.firestore {
                     && request.resource.data.ownerId == request.auth.uid;
       allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
+
+    match /rentalSchedules/{itemId} {
+      function saveReservation() {
+        let data = request.resource.data;
+        let id = data._lastBookingId;
+        let previous = booking(id);
+        let next = bookingAfter(id);
+        return next.itemId == itemId
+          && next.ownerId == request.auth.uid
+          && item(itemId).ownerId == request.auth.uid
+          && pending(previous)
+          && next.status == 'accepted'
+          && data[id] == next.startDate + '/' + next.endDate;
+      }
+      allow read: if signedIn();
+      allow create: if signedIn() && saveReservation()
+        && request.resource.data.keys().hasOnly(['_lastBookingId', request.resource.data._lastBookingId]);
+      allow update: if signedIn() && saveReservation()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['_lastBookingId', request.resource.data._lastBookingId]);
+    }
+
     match /bookings/{bookingId} {
-      // Date-range conflict checks query bookings by item; authenticated users may read dates.
+      function validCreation(data) {
+        return data.keys().hasOnly([
+            'itemId', 'ownerId', 'renterId', 'itemName', 'ownerName', 'renterName',
+            'startDate', 'endDate', 'days', 'totalPrice', 'status', 'createdAt'
+          ])
+          && data.renterId == request.auth.uid
+          && data.itemId is string && data.ownerId == item(data.itemId).ownerId
+          && data.ownerId != data.renterId && item(data.itemId).available == true
+          && data.itemName == item(data.itemId).name
+          && data.ownerName == item(data.itemId).get('ownerName', '')
+          && data.renterName is string && data.renterName.size() <= 200
+          && dateString(data.startDate) && dateString(data.endDate)
+          && data.days is int && data.days > 0
+          && data.totalPrice is number && data.totalPrice >= 0
+          && data.createdAt is int && data.status == 'pending';
+      }
+      function validTransition() {
+        let current = resource.data;
+        let next = request.resource.data;
+        let status = next.status;
+        let timestampKey = status + 'At';
+        return next.diff(current).affectedKeys().hasOnly(['status', timestampKey])
+          && next[timestampKey] == request.time
+          && (
+            (pending(current) && status == 'rejected')
+            || (current.status == 'accepted' && status == 'completed')
+            || (pending(current) && status == 'accepted'
+              && getAfter(/databases/$(database)/documents/rentalSchedules/$(current.itemId))
+                .data[bookingId] == current.startDate + '/' + current.endDate)
+          );
+      }
+      allow read: if signedIn() && request.auth.uid == resource.data.ownerId;
+      allow read: if signedIn() && request.auth.uid == resource.data.renterId;
+      allow create: if signedIn() && validCreation(request.resource.data);
+      allow update: if signedIn() && resource.data.ownerId == request.auth.uid && validTransition();
+
+      match /messages/{messageId} {
+        function validMessage(data) {
+          return data.text is string && data.text.size() <= 1000
+            && ((data.keys().hasOnly(['senderId', 'text', 'sentAt']) && data.text.size() > 0)
+              || (data.keys().hasOnly(['senderId', 'text', 'sentAt', 'type', 'payload'])
+                && data.type == 'image' && validBytes(data.payload))
+              || (data.keys().hasOnly(['senderId', 'text', 'sentAt', 'type', 'payload', 'filename'])
+                && data.type == 'pdf' && validBytes(data.payload)
+                && data.filename is string && data.filename.size() > 0 && data.filename.size() <= 120));
+        }
+        function validBytes(payload) {
+          return payload is bytes && payload.size() > 0 && payload.size() <= 614400;
+        }
+        allow read: if participant(booking(bookingId));
+        allow create: if participant(booking(bookingId))
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.sentAt == request.time
+          && validMessage(request.resource.data);
+      }
+    }
+
+    match /reviews/{reviewId} {
+      function allowedReview(data) {
+        let rental = booking(data.bookingId);
+        return rental.status == 'completed'
+          && ((request.auth.uid == rental.ownerId && reviewId == data.bookingId + '_owner'
+              && data.subjectId == rental.renterId && data.itemId == null)
+            || (request.auth.uid == rental.renterId && reviewId == data.bookingId + '_renter'
+              && data.subjectId == rental.ownerId && data.itemId == rental.itemId));
+      }
       allow read: if signedIn();
       allow create: if signedIn()
-                    && request.resource.data.renterId == request.auth.uid
-                    && request.resource.data.itemId is string
-                    && request.resource.data.startDate is string
-                    && request.resource.data.endDate is string
-                    && exists(/databases/$(database)/documents/items/$(request.resource.data.itemId))
-                    && get(/databases/$(database)/documents/items/$(request.resource.data.itemId)).data.ownerId != request.auth.uid;
-      allow update, delete: if signedIn()
-                            && (resource.data.renterId == request.auth.uid
-                                || resource.data.ownerId == request.auth.uid);
+        && request.resource.data.keys().hasOnly([
+          'bookingId', 'authorId', 'authorName', 'subjectId', 'itemId', 'stars', 'text', 'createdAt'
+        ])
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.authorName is string && request.resource.data.authorName.size() <= 200
+        && request.resource.data.stars is int && request.resource.data.stars in [1, 2, 3, 4, 5]
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt == request.time
+        && allowedReview(request.resource.data);
     }
   }
 }
